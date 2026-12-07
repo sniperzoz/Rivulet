@@ -25,7 +25,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           UPSTREAM_TAG=$(gh release list --repo l984-451/Rivulet --limit 1 --json tagName -q '.[0].tagName')
-          FORK_TAG=$(gh release list --repo ${{ github.repository }} --limit 1 --json tagName -q '.[0].tagName' || echo "none")
+          FORK_TAG=$(gh release list --repo ${{ github.repository }} --limit 1 --json tagName -q '.[0].tagName' | sed 's/^custom-//' || echo "none")
           echo "Upstream: $UPSTREAM_TAG | Fork: $FORK_TAG"
           if [ "$UPSTREAM_TAG" != "$FORK_TAG" ] && [ -n "$UPSTREAM_TAG" ]; then
             echo "should_build=true" >> $GITHUB_OUTPUT
@@ -88,7 +88,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${{ needs.check-upstream.outputs.tag }}" \
+          gh release create "custom-${{ needs.check-upstream.outputs.tag }}" \
             "Rivulet-${{ needs.check-upstream.outputs.tag }}-Atmos-FEL.ipa" \
+            --target main \
             --title "Rivulet ${{ needs.check-upstream.outputs.tag }} (Atmos + Full FEL)" \
             --notes "Automated weekly build synced from upstream ${{ needs.check-upstream.outputs.tag }}."
