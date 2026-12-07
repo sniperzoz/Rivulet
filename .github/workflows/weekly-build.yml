@@ -90,7 +90,7 @@ jobs:
         run: |
           gh release create "custom-${{ needs.check-upstream.outputs.tag }}" \
             "Rivulet-${{ needs.check-upstream.outputs.tag }}-Atmos-FEL.ipa" \
-            --repo ${{ github.repository }}
+            --repo "${{ github.repository }}" \
             --target main \
             --title "Rivulet ${{ needs.check-upstream.outputs.tag }} (Atmos + Full FEL)" \
             --notes "Automated weekly build synced from upstream ${{ needs.check-upstream.outputs.tag }}."
