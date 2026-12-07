@@ -1,0 +1,94 @@
+name: Weekly Rivulet Atmos + FEL Build
+
+on:
+  schedule:
+    - cron: '0 4 * * 0' # Every Sunday at 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-rivulet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Compare upstream vs fork release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          UPSTREAM_TAG=$(gh release list --repo l984-451/Rivulet --limit 1 --json tagName -q '.[0].tagName')
+          FORK_TAG=$(gh release list --repo ${{ github.repository }} --limit 1 --json tagName -q '.[0].tagName' || echo "none")
+          echo "Upstream: $UPSTREAM_TAG | Fork: $FORK_TAG"
+          if [ "$UPSTREAM_TAG" != "$FORK_TAG" ] && [ -n "$UPSTREAM_TAG" ]; then
+            echo "should_build=true" >> $GITHUB_OUTPUT
+            echo "tag=$UPSTREAM_TAG" >> $GITHUB_OUTPUT
+          else
+            echo "should_build=false" >> $GITHUB_OUTPUT
+          fi
+
+  build-tvos:
+    needs: check-upstream
+    if: needs.check-upstream.outputs.should_build == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sync with upstream l984-451/Rivulet
+        run: |
+          git remote add upstream https://github.com/l984-451/Rivulet.git
+          git fetch upstream --tags
+          git reset --hard ${{ needs.check-upstream.outputs.tag }}
+
+      - name: Select Xcode
+        run: |
+          VERSION="$(awk '/^ *xcode:/ {print $2; exit}' codemagic.yaml)"
+          sudo xcode-select -s "/Applications/Xcode_$VERSION.app/Contents/Developer"
+          xcodebuild -version
+
+      - name: Turn on FEL, Height Audio, and TMDB Key
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          if [ -n "$TMDB_KEY" ]; then
+            python3 Scripts/enthusiast-build.py --fel --height-audio --tmdb-key "$TMDB_KEY"
+          else
+            python3 Scripts/enthusiast-build.py --fel --height-audio
+          fi
+          cp RivuletCore/Config/Secrets.swift.template RivuletCore/Config/Secrets.swift
+
+      - name: Build Rivulet (Release, Apple TV, unsigned)
+        run: |
+          xcodebuild \
+            -project Rivulet.xcodeproj \
+            -scheme "Rivulet" \
+            -configuration Release \
+            -destination 'generic/platform=tvOS' \
+            -derivedDataPath build \
+            -quiet \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package the IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-appletvos/Rivulet.app Payload/
+          zip -qry "Rivulet-${{ needs.check-upstream.outputs.tag }}-Atmos-FEL.ipa" Payload
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ needs.check-upstream.outputs.tag }}" \
+            "Rivulet-${{ needs.check-upstream.outputs.tag }}-Atmos-FEL.ipa" \
+            --title "Rivulet ${{ needs.check-upstream.outputs.tag }} (Atmos + Full FEL)" \
+            --notes "Automated weekly build synced from upstream ${{ needs.check-upstream.outputs.tag }}."
