@@ -24,8 +24,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          UPSTREAM_TAG=$(gh release list --repo l984-451/Rivulet --limit 1 --json tagName -q '.[0].tagName')
-          FORK_TAG=$(gh release list --repo ${{ github.repository }} --limit 1 --json tagName -q '.[0].tagName' | sed 's/^custom-//' || echo "none")
+          UPSTREAM_TAG=$(gh release view --repo l984-451/Rivulet --json tagName -q '.tagName')
+          FORK_TAG=$(gh release view --repo ${{ github.repository }} --json tagName -q '.tagName' 2>/dev/null | sed 's/^custom-//' || echo "none")
           echo "Upstream: $UPSTREAM_TAG | Fork: $FORK_TAG"
           if [ "$UPSTREAM_TAG" != "$FORK_TAG" ] && [ -n "$UPSTREAM_TAG" ]; then
             echo "should_build=true" >> $GITHUB_OUTPUT
